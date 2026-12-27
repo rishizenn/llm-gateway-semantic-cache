@@ -1,0 +1,10 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*.db*
+.pytest_cache/
+.model_cache/
+.vscode/
+# Course handout, not part of the project
+Intelligent_LLM_Gateway_Semantic_Caching_Beginner_Guide.pdf

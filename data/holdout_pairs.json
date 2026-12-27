@@ -1,0 +1,202 @@
+[
+ {
+  "a": "What is a linked list?",
+  "b": "Explain what a linked list is",
+  "same": true
+ },
+ {
+  "a": "How do solar panels work?",
+  "b": "Explain how solar panels work",
+  "same": true
+ },
+ {
+  "a": "What is the tallest mountain in the world?",
+  "b": "Which mountain is the tallest in the world?",
+  "same": true
+ },
+ {
+  "a": "How do I remove a coffee stain?",
+  "b": "What is the best way to get rid of a coffee stain?",
+  "same": true
+ },
+ {
+  "a": "What is an interface in Java?",
+  "b": "Explain interfaces in Java",
+  "same": true
+ },
+ {
+  "a": "Who painted the Mona Lisa?",
+  "b": "Which artist painted the Mona Lisa?",
+  "same": true
+ },
+ {
+  "a": "What is the greenhouse effect?",
+  "b": "Explain the greenhouse effect",
+  "same": true
+ },
+ {
+  "a": "How do I merge two dictionaries in Python?",
+  "b": "What is the way to combine two dictionaries in Python?",
+  "same": true
+ },
+ {
+  "a": "What is load balancing?",
+  "b": "Define load balancing",
+  "same": true
+ },
+ {
+  "a": "How does Wi-Fi work?",
+  "b": "Explain how Wi-Fi works",
+  "same": true
+ },
+ {
+  "a": "What is a mortgage?",
+  "b": "Explain what a mortgage is",
+  "same": true
+ },
+ {
+  "a": "Why is the sky blue?",
+  "b": "What makes the sky blue?",
+  "same": true
+ },
+ {
+  "a": "What does DNS do?",
+  "b": "What is the purpose of DNS?",
+  "same": true
+ },
+ {
+  "a": "How do I prepare for a job interview?",
+  "b": "Tips for preparing for a job interview",
+  "same": true
+ },
+ {
+  "a": "What is overfitting in machine learning?",
+  "b": "Explain overfitting in machine learning",
+  "same": true
+ },
+ {
+  "a": "What is the boiling point of water?",
+  "b": "At what temperature does water boil?",
+  "same": true
+ },
+ {
+  "a": "How do I cook rice?",
+  "b": "What is the correct way to cook rice?",
+  "same": true
+ },
+ {
+  "a": "What is a deadlock in operating systems?",
+  "b": "Explain deadlocks in operating systems",
+  "same": true
+ },
+ {
+  "a": "What is compound interest?",
+  "b": "How does compound interest work?",
+  "same": true
+ },
+ {
+  "a": "How do I stop hiccups?",
+  "b": "How can I get rid of hiccups?",
+  "same": true
+ },
+ {
+  "a": "How do I hire an employee?",
+  "b": "How do I fire an employee?",
+  "same": false
+ },
+ {
+  "a": "What is a virus in biology?",
+  "b": "What is a virus in computing?",
+  "same": false
+ },
+ {
+  "a": "How do I translate English to Spanish?",
+  "b": "How do I translate Spanish to English?",
+  "same": false
+ },
+ {
+  "a": "What is the freezing point of water?",
+  "b": "What is the boiling point of water?",
+  "same": false
+ },
+ {
+  "a": "What is a class in Python?",
+  "b": "What is an object in Python?",
+  "same": false
+ },
+ {
+  "a": "Who was the first president of the USA?",
+  "b": "Who was the third president of the USA?",
+  "same": false
+ },
+ {
+  "a": "What is a RAM upgrade?",
+  "b": "What is an SSD upgrade?",
+  "same": false
+ },
+ {
+  "a": "What time does the sun rise?",
+  "b": "What time does the sun set?",
+  "same": false
+ },
+ {
+  "a": "What is the plot of Hamlet?",
+  "b": "What is the plot of Macbeth?",
+  "same": false
+ },
+ {
+  "a": "How do I accept an invitation?",
+  "b": "How do I decline an invitation?",
+  "same": false
+ },
+ {
+  "a": "What is the currency of Japan?",
+  "b": "What is the currency of Thailand?",
+  "same": false
+ },
+ {
+  "a": "What is a compiler?",
+  "b": "What is an interpreter?",
+  "same": false
+ },
+ {
+  "a": "How do I merge a branch in Git?",
+  "b": "How do I rebase a branch in Git?",
+  "same": false
+ },
+ {
+  "a": "What is the mean of a dataset?",
+  "b": "What is the median of a dataset?",
+  "same": false
+ },
+ {
+  "a": "How do I update a row in SQL?",
+  "b": "How do I insert a row in SQL?",
+  "same": false
+ },
+ {
+  "a": "What is the largest planet?",
+  "b": "What is the smallest planet?",
+  "same": false
+ },
+ {
+  "a": "Is Python faster than Java?",
+  "b": "Is Java faster than Python?",
+  "same": false
+ },
+ {
+  "a": "What are symptoms of the flu?",
+  "b": "What are treatments for the flu?",
+  "same": false
+ },
+ {
+  "a": "What is a GET request?",
+  "b": "What is a POST request?",
+  "same": false
+ },
+ {
+  "a": "What is symmetric encryption?",
+  "b": "What is asymmetric encryption?",
+  "same": false
+ }
+]

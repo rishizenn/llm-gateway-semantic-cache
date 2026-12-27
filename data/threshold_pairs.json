@@ -1,0 +1,252 @@
+[
+ {
+  "a": "What is database indexing?",
+  "b": "Explain indexing in a database",
+  "same": true
+ },
+ {
+  "a": "What is a REST API?",
+  "b": "Explain what a REST API is",
+  "same": true
+ },
+ {
+  "a": "How does HTTPS work?",
+  "b": "Can you explain how HTTPS works?",
+  "same": true
+ },
+ {
+  "a": "What is recursion in programming?",
+  "b": "Explain recursion in programming",
+  "same": true
+ },
+ {
+  "a": "What is the capital of France?",
+  "b": "Tell me the capital city of France",
+  "same": true
+ },
+ {
+  "a": "How do I reverse a string in Python?",
+  "b": "What is the way to reverse a string in Python?",
+  "same": true
+ },
+ {
+  "a": "What is machine learning?",
+  "b": "Define machine learning",
+  "same": true
+ },
+ {
+  "a": "What are the benefits of exercise?",
+  "b": "Why is exercise good for you?",
+  "same": true
+ },
+ {
+  "a": "How do I boil an egg?",
+  "b": "What is the best way to boil an egg?",
+  "same": true
+ },
+ {
+  "a": "What causes rain?",
+  "b": "Why does it rain?",
+  "same": true
+ },
+ {
+  "a": "Who wrote Romeo and Juliet?",
+  "b": "Who is the author of Romeo and Juliet?",
+  "same": true
+ },
+ {
+  "a": "What is a foreign key in SQL?",
+  "b": "Explain foreign keys in SQL",
+  "same": true
+ },
+ {
+  "a": "How do vaccines work?",
+  "b": "Explain how vaccines work",
+  "same": true
+ },
+ {
+  "a": "What is Docker used for?",
+  "b": "Why do people use Docker?",
+  "same": true
+ },
+ {
+  "a": "How can I improve my sleep?",
+  "b": "What are some ways to sleep better?",
+  "same": true
+ },
+ {
+  "a": "What is photosynthesis?",
+  "b": "Describe the process of photosynthesis",
+  "same": true
+ },
+ {
+  "a": "What is an operating system?",
+  "b": "What does an operating system do?",
+  "same": true
+ },
+ {
+  "a": "How do I center a div in CSS?",
+  "b": "How can I centre a div using CSS?",
+  "same": true
+ },
+ {
+  "a": "What is the difference between TCP and UDP?",
+  "b": "Compare TCP and UDP",
+  "same": true
+ },
+ {
+  "a": "What is inflation in economics?",
+  "b": "Explain economic inflation",
+  "same": true
+ },
+ {
+  "a": "How do I write a good resume?",
+  "b": "Tips for writing a strong resume",
+  "same": true
+ },
+ {
+  "a": "What is a binary search?",
+  "b": "Explain how binary search works",
+  "same": true
+ },
+ {
+  "a": "What is the speed of light?",
+  "b": "How fast does light travel?",
+  "same": true
+ },
+ {
+  "a": "What does an API gateway do?",
+  "b": "What is the purpose of an API gateway?",
+  "same": true
+ },
+ {
+  "a": "What is unit testing?",
+  "b": "Explain unit testing",
+  "same": true
+ },
+ {
+  "a": "How do I enable dark mode?",
+  "b": "How do I disable dark mode?",
+  "same": false
+ },
+ {
+  "a": "What is 15% of 200?",
+  "b": "What is 15% of 300?",
+  "same": false
+ },
+ {
+  "a": "What is the capital of France?",
+  "b": "What is the capital of Germany?",
+  "same": false
+ },
+ {
+  "a": "How do I sort a list in Python?",
+  "b": "How do I sort a list in Java?",
+  "same": false
+ },
+ {
+  "a": "What are the advantages of microservices?",
+  "b": "What are the disadvantages of microservices?",
+  "same": false
+ },
+ {
+  "a": "Who won the 2018 World Cup?",
+  "b": "Who won the 2022 World Cup?",
+  "same": false
+ },
+ {
+  "a": "What is the difference between TCP and UDP?",
+  "b": "What is TCP?",
+  "same": false
+ },
+ {
+  "a": "How do I install Docker on Windows?",
+  "b": "How do I install Docker on Linux?",
+  "same": false
+ },
+ {
+  "a": "What is supervised learning?",
+  "b": "What is unsupervised learning?",
+  "same": false
+ },
+ {
+  "a": "How do I convert Celsius to Fahrenheit?",
+  "b": "How do I convert Fahrenheit to Celsius?",
+  "same": false
+ },
+ {
+  "a": "Is coffee good for you?",
+  "b": "Is tea good for you?",
+  "same": false
+ },
+ {
+  "a": "How do I create a branch in Git?",
+  "b": "How do I delete a branch in Git?",
+  "same": false
+ },
+ {
+  "a": "What is a primary key?",
+  "b": "What is a foreign key?",
+  "same": false
+ },
+ {
+  "a": "Why should I use Redis?",
+  "b": "Why should I not use Redis?",
+  "same": false
+ },
+ {
+  "a": "What is the population of India?",
+  "b": "What is the population of China?",
+  "same": false
+ },
+ {
+  "a": "How do I read a file in Python?",
+  "b": "How do I write a file in Python?",
+  "same": false
+ },
+ {
+  "a": "What is a stack in data structures?",
+  "b": "What is a queue in data structures?",
+  "same": false
+ },
+ {
+  "a": "Who is the CEO of Microsoft?",
+  "b": "Who is the CEO of Google?",
+  "same": false
+ },
+ {
+  "a": "What is HTTP?",
+  "b": "What is HTTPS?",
+  "same": false
+ },
+ {
+  "a": "How do I lose weight?",
+  "b": "How do I gain weight?",
+  "same": false
+ },
+ {
+  "a": "What is a left join in SQL?",
+  "b": "What is a right join in SQL?",
+  "same": false
+ },
+ {
+  "a": "Explain the causes of World War I",
+  "b": "Explain the causes of World War II",
+  "same": false
+ },
+ {
+  "a": "What foods are high in iron?",
+  "b": "What foods are low in iron?",
+  "same": false
+ },
+ {
+  "a": "How far is the Moon from Earth?",
+  "b": "How far is the Sun from Earth?",
+  "same": false
+ },
+ {
+  "a": "How do I train a dog?",
+  "b": "How do I bake bread?",
+  "same": false
+ }
+]
