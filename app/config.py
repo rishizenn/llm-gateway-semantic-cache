@@ -58,6 +58,8 @@ class Settings:
     semantic_enabled: bool = True
     similarity_threshold: float = 0.90
     embedding_cache_dir: str = ""
+    breaker_failures: int = 5
+    breaker_skip_seconds: int = 10
 
 
 def boolean(name: str, default: str) -> bool:
@@ -149,4 +151,6 @@ def load_settings() -> Settings:
         semantic_enabled=boolean("SEMANTIC_CACHE_ENABLED", "true"),
         similarity_threshold=number("SIMILARITY_THRESHOLD", "0.90", 0, 1, float),
         embedding_cache_dir=os.getenv("EMBEDDING_CACHE_DIR", "").strip(),
+        breaker_failures=number("BREAKER_FAILURES", "5", 1, 100),
+        breaker_skip_seconds=number("BREAKER_SKIP_SECONDS", "10", 1, 600),
     )

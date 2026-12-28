@@ -9,7 +9,7 @@ from . import gemini, mock, openai_compatible
 from .base import ProviderError, Result
 
 
-MAX_ATTEMPTS = 3
+MAX_PROVIDERS = 3
 
 
 def plan_routes(settings: Settings, selected: Model, allow_fallback: bool) -> list[Model]:
@@ -21,7 +21,7 @@ def plan_routes(settings: Settings, selected: Model, allow_fallback: bool) -> li
             if model.provider != selected.provider
             and (settings.mode == "mock" or not PROVIDERS[model.provider].paid)
         )
-    return routes[:MAX_ATTEMPTS]
+    return routes[:MAX_PROVIDERS]
 
 
 async def complete(

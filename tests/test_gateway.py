@@ -54,7 +54,9 @@ class GatewayTest(GatewayCase):
         self.assertEqual(self.chat(simulate="timeout", allow_fallback=False).status_code, 504)
         outage = self.chat(simulate="outage")
         self.assertEqual(outage.status_code, 503)
-        self.assertEqual(len(outage.json()["attempts"]), 2)
+        # Each provider gets one retry.
+        self.assertEqual([attempt["model"] for attempt in outage.json()["attempts"]],
+                         ["openai/default"] * 2 + ["gemini/default"] * 2)
         self.assertEqual(self.chat(model="unconfigured").status_code, 404)
         self.assertEqual(self.chat(messages=[{"role": "assistant", "content": "Invalid"}]).status_code, 422)
 

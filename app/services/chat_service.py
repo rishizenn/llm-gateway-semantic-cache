@@ -1,5 +1,8 @@
 """The main flow: rate limit -> exact cache -> semantic cache -> provider -> save -> log."""
+import asyncio
 import logging
+import math
+import random
 import time
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -15,6 +18,7 @@ from ..cache.semantic_cache import Lookup, SemanticCache
 from ..config import Model, Settings
 from ..gateway.rate_limiter import RateLimiter
 from ..llm.base import ProviderError, Result, estimate
+from ..llm.breaker import CircuitBreaker
 from ..llm.router import complete, plan_routes
 from ..schemas import Attempt, CompletionRequest
 from .analytics_service import write_log
@@ -30,7 +34,12 @@ ERROR_STATUS = {
     "provider_configuration_error": 502,
     "provider_invalid_response": 502,
     "content_blocked": 422,
+    "circuit_open": 503,
 }
+# Only these count towards the circuit breaker. A used-up quota or a bad request does not mean "down".
+PROVIDER_IS_DOWN = {"provider_timeout", "provider_unavailable", "provider_invalid_response"}
+RETRY_WAIT = (0.1, 0.5)  # Seconds. Random, so failed requests don't all retry together.
+MIN_RETRY_TIME = 1  # Seconds. With less than this left, a retry would only time out.
 
 
 @dataclass
@@ -66,6 +75,10 @@ class ChatService:
         self.limiter = limiter
         self.exact = exact
         self.semantic = semantic
+        self.breakers = {
+            model.provider: CircuitBreaker(settings.breaker_failures, settings.breaker_skip_seconds)
+            for model in settings.models.values()
+        }
 
     async def handle(self, body: CompletionRequest, model: Model, owner: str | None) -> Reply:
         trace = Trace(body, owner)
@@ -123,24 +136,57 @@ class ChatService:
             usage=result.usage.model_dump() if result.usage else None, cost=cost)
 
     async def ask_providers(self, trace: Trace, model: Model) -> tuple[Model, Result]:
+        """Try the selected model, then the fallback models."""
         deadline = time.perf_counter() + self.settings.deadline
         routes = plan_routes(self.settings, model, trace.body.allow_fallback)
-        for position, route in enumerate(routes):
-            started = time.perf_counter()
-            status = "success"
+        failure = None
+        for route in routes:
             try:
-                timeout = min(self.settings.timeout, deadline - started)
-                return route, await complete(
-                    self.client, self.settings, route, trace.body, route == model, timeout)
+                return route, await self.ask_provider(trace, route, route == model, deadline)
+            except ProviderError as error:
+                # A real failure tells the client more than "skipped" does.
+                if failure is None or error.code != "circuit_open":
+                    failure = error
+                if not error.retryable or time.perf_counter() >= deadline:
+                    break
+        if failure.code == "circuit_open":
+            wait = min(self.breakers[route.provider].seconds_left for route in routes)
+            trace.headers["Retry-After"] = str(max(1, math.ceil(wait)))
+        raise failure
+
+    async def ask_provider(self, trace: Trace, route: Model, primary: bool, deadline: float) -> Result:
+        """Call one provider, with one retry after a brief error. Both tries share one time limit."""
+        breaker = self.breakers[route.provider]
+        limit = min(deadline, time.perf_counter() + self.settings.timeout)
+        retried = False
+        while True:
+            started = time.perf_counter()
+            ticket = breaker.start()
+            if ticket is None:
+                trace.attempts.append(Attempt(model=route.alias, status="circuit_open", latency_ms=0))
+                raise ProviderError("circuit_open", retryable=True)
+            status, worked = "success", None
+            try:
+                result = await complete(
+                    self.client, self.settings, route, trace.body, primary, limit - started)
+                worked = True
+                return result
             except ProviderError as error:
                 status = error.code
-                out_of_time = time.perf_counter() >= deadline
-                if not error.retryable or out_of_time or position == len(routes) - 1:
-                    raise
+                worked = False if status in PROVIDER_IS_DOWN else None
+                failure = error
             finally:
+                # Also runs if the request is cancelled, so a test request never blocks the next one.
+                breaker.finish(ticket, worked)
                 trace.attempts.append(Attempt(
                     model=route.alias, status=status, latency_ms=round((time.perf_counter() - started) * 1000)))
-        raise AssertionError("plan_routes always returns at least one model")
+            # A timeout is not retried: the client has already waited long enough.
+            wait = random.uniform(*RETRY_WAIT)
+            time_left = limit - time.perf_counter() - wait
+            if retried or status != "provider_unavailable" or breaker.state != "closed" or time_left < MIN_RETRY_TIME:
+                raise failure
+            await asyncio.sleep(wait)
+            retried = True
 
     async def save(self, owner: str, key: str, config: str | None, question: str | None,
                    lookup: Lookup | None, entry: dict):
