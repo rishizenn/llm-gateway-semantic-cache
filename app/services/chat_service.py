@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..cache.keys import config_hash, exact_key
 from ..cache.redis_cache import ExactCache
-from ..cache.semantic_cache import Lookup, SemanticCache
+from ..cache.semantic_cache import SemanticCache
 from ..config import Model, Settings
 from ..gateway.rate_limiter import RateLimiter
 from ..llm.base import ProviderError, Result, estimate
@@ -58,6 +58,16 @@ class Trace:
     started: float = field(default_factory=time.perf_counter)
     headers: dict = field(default_factory=dict)
     attempts: list[Attempt] = field(default_factory=list)
+    caching: bool = False
+    embedding: list[float] | None = None  # Kept so the question is not embedded again for each model.
+
+
+@dataclass
+class Hit:
+    """A saved answer."""
+    answer: dict
+    cache_type: str
+    score: float | None = None
 
 
 def single_question(body: CompletionRequest) -> str | None:
@@ -94,29 +104,20 @@ class ChatService:
             return await self.finish(trace, "gateway_rate_limited", 429)
 
         # The demo key is shared by everyone, so it never uses a cache.
-        caching = body.cache_mode != "off" and self.settings.cache_ttl > 0 and owner is not None
-        question = lookup = key = config = None
-        if caching:
-            # 1. Exact cache
-            key = exact_key(owner, self.settings.mode, model, body)
-            saved = await self.exact.get(key)
-            if saved is not None:
-                return await self.finish_hit(trace, model, saved, "exact")
+        trace.caching = body.cache_mode != "off" and self.settings.cache_ttl > 0 and owner is not None
 
-            # 2. Semantic cache
-            question = single_question(body)
-            if body.cache_mode == "semantic" and question and self.semantic and self.semantic.accepts(question):
-                config = config_hash(self.settings.mode, model, body)
-                lookup = await run_in_threadpool(self.semantic.lookup, owner, config, question)
-                if lookup.match:
-                    # Not copied to the exact cache: reuse must end when the original answer expires.
-                    return await self.finish_hit(trace, model, lookup.match.response, "semantic", lookup.match.score)
+        # 1. Exact cache, then semantic cache
+        hit = await self.find_saved(trace, model)
+        if hit:
+            return await self.finish_hit(trace, model, hit)
 
-        # 3. Provider
+        # 2. Provider, or a fallback model's saved answer
         try:
             served, result = await self.ask_providers(trace, model)
         except ProviderError as error:
             return await self.finish(trace, error.code, ERROR_STATUS[error.code])
+        if isinstance(result, Hit):
+            return await self.finish_hit(trace, served, result)
         cost = estimate(served, result.usage)
         answer = {
             "provider": served.provider, "upstream_model": served.name,
@@ -124,9 +125,9 @@ class ChatService:
                          "finish_reason": result.finish_reason}],
         }
 
-        # 4. Save, but only complete answers from the model that was asked for
-        if caching and served == model and result.finish_reason == "stop" and result.text.strip():
-            await self.save(owner, key, config, question, lookup, {
+        # 3. Save complete answers, always under the model that wrote them
+        if trace.caching and result.finish_reason == "stop" and result.text.strip():
+            await self.save(trace, served, {
                 **answer,
                 "original_tokens": result.usage.total_tokens if result.usage else None,
                 "original_cost_usd": str(cost) if cost is not None else None,
@@ -135,12 +136,33 @@ class ChatService:
             trace, "success", 200, answer, served,
             usage=result.usage.model_dump() if result.usage else None, cost=cost)
 
-    async def ask_providers(self, trace: Trace, model: Model) -> tuple[Model, Result]:
-        """Try the selected model, then the fallback models."""
+    async def find_saved(self, trace: Trace, model: Model) -> Hit | None:
+        """Look for an answer this model already gave to the same client."""
+        if not trace.caching:
+            return None
+        body, mode = trace.body, self.settings.mode
+        saved = await self.exact.get(exact_key(trace.owner, mode, model, body))
+        if saved is not None:
+            return Hit(saved, "exact")
+        question = single_question(body)
+        if body.cache_mode != "semantic" or not question or not self.semantic or not self.semantic.accepts(question):
+            return None
+        lookup = await run_in_threadpool(
+            self.semantic.lookup, trace.owner, config_hash(mode, model, body), question, trace.embedding)
+        trace.embedding = lookup.embedding
+        # A match is not copied to the exact cache: reuse must end when the original answer expires.
+        return Hit(lookup.match.response, "semantic", lookup.match.score) if lookup.match else None
+
+    async def ask_providers(self, trace: Trace, model: Model) -> tuple[Model, Result | Hit]:
+        """Try the selected model, then the fallback models, whose saved answers are checked first."""
         deadline = time.perf_counter() + self.settings.deadline
         routes = plan_routes(self.settings, model, trace.body.allow_fallback)
         failure = None
         for route in routes:
+            if route != model:  # The selected model's saved answers were already checked.
+                hit = await self.find_saved(trace, route)
+                if hit:
+                    return route, hit
             try:
                 return route, await self.ask_provider(trace, route, route == model, deadline)
             except ProviderError as error:
@@ -188,19 +210,19 @@ class ChatService:
             await asyncio.sleep(wait)
             retried = True
 
-    async def save(self, owner: str, key: str, config: str | None, question: str | None,
-                   lookup: Lookup | None, entry: dict):
-        ttl = self.settings.cache_ttl
-        await self.exact.put(key, entry, ttl)
-        if lookup and lookup.embedding:
-            await run_in_threadpool(self.semantic.save, owner, config, question, lookup.embedding, entry, ttl)
+    async def save(self, trace: Trace, model: Model, entry: dict):
+        body, mode, ttl = trace.body, self.settings.mode, self.settings.cache_ttl
+        await self.exact.put(exact_key(trace.owner, mode, model, body), entry, ttl)
+        if trace.embedding:
+            await run_in_threadpool(self.semantic.save, trace.owner, config_hash(mode, model, body),
+                                    single_question(body), trace.embedding, entry, ttl)
 
-    async def finish_hit(self, trace: Trace, model: Model, saved: dict, cache_type: str, score=None) -> Reply:
-        answer = {name: saved[name] for name in ("provider", "upstream_model", "choices")}
-        cost = saved.get("original_cost_usd")
+    async def finish_hit(self, trace: Trace, model: Model, hit: Hit) -> Reply:
+        answer = {name: hit.answer[name] for name in ("provider", "upstream_model", "choices")}
+        cost = hit.answer.get("original_cost_usd")
         return await self.finish(
-            trace, "success", 200, answer, model, usage=NO_TOKENS, cost=Decimal(0), cache_type=cache_type,
-            score=score, tokens_saved=saved.get("original_tokens"),
+            trace, "success", 200, answer, model, usage=NO_TOKENS, cost=Decimal(0), cache_type=hit.cache_type,
+            score=hit.score, tokens_saved=hit.answer.get("original_tokens"),
             cost_saved=Decimal(cost) if cost is not None else None)
 
     async def finish(self, trace: Trace, status: str, status_code: int, answer: dict | None = None,

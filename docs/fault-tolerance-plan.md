@@ -20,10 +20,13 @@ Goal: when a provider fails, users wait less and still get an answer.
 Code: `app/llm/breaker.py`, and `ask_providers()` and `ask_provider()` in `app/services/chat_service.py`.
 Tests: `tests/test_fault_tolerance.py`. Measurement: `scripts/outage_demo.py`.
 
-## Change 2: Use the cache during fallback (planned)
+## Change 2: Use the cache during fallback (done)
 
-**Problem:** fallback answers are not saved, so a repeated question during an outage calls the fallback provider every time.
+**Problem:** fallback answers were not saved, so a repeated question during an outage called the fallback provider every time.
 
 - Save the answer under the model that wrote it, never under the selected model.
 - Check the fallback model's saved answers before calling it.
 - Keep a separate cache for each API key.
+
+Code: `find_saved()` and `ask_providers()` in `app/services/chat_service.py`.
+Tests: `tests/test_cache.py`.

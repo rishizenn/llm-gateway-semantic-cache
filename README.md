@@ -17,7 +17,7 @@ flowchart TD
     D -- no --> E[Turn question into 384 numbers]
     E --> F{Similar enough and safe?}
     F -- yes --> R
-    F -- no --> G[Call provider, with fallback]
+    F -- no --> G["Call provider, with fallback"]
     G --> H[Save to both caches] --> R
 ```
 
@@ -102,7 +102,9 @@ A saved answer is reused only for the **same client, provider, model, system pro
 - the same numbers, negations and direction, and no opposite words (`app/cache/safety.py`)
 - a single question of at most 250 characters. Conversations use exact matching only.
 
-Failed, cut-off and fallback answers are never saved.
+Failed and cut-off answers are never saved.
+
+A fallback answer is saved under the model that wrote it, never under the model you selected. If the selected model fails again, the gateway checks the fallback model's saved answers before calling it, so a repeated question during an outage doesn't use more quota. The response then shows both `fallback: true` and `cache_hit: true`.
 
 ### Why the safety checks exist
 
