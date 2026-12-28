@@ -17,7 +17,7 @@ flowchart TD
     D -- no --> E[Turn question into 384 numbers]
     E --> F{Similar enough and safe?}
     F -- yes --> R
-    F -- no --> G[Call provider, up to 3 attempts]
+    F -- no --> G[Call provider, with fallback]
     G --> H[Save to both caches] --> R
 ```
 
@@ -146,6 +146,7 @@ How to read this:
 .\.venv\Scripts\python.exe -m scripts.evaluate_threshold holdout         # threshold table
 .\.venv\Scripts\python.exe -m scripts.benchmark                          # mock, free
 .\.venv\Scripts\python.exe -m scripts.benchmark --live groq/default      # uses your quota
+.\.venv\Scripts\python.exe -m scripts.outage_demo                        # provider outage, free
 ```
 
 ## If something fails
@@ -155,8 +156,23 @@ How to read this:
 | Redis down | Exact cache is skipped, rate limiting continues in memory. Tested by stopping the container: the first request took about 1 second, the next 8 ms, and it recovered by itself |
 | Embedding model or vector search fails | Treated as a cache miss |
 | Log row can't be written | The answer is still returned |
-| Provider fails temporarily | Another provider is tried: up to 3 attempts within about 40 seconds |
+| Provider has a brief error | One retry on the same provider, then another provider is tried: up to 3 providers within about 40 seconds |
+| Provider stays down | After 5 failed tries in a row it is skipped for 10 seconds, then one test request checks if it is back |
 | Database down | 503, because client keys are checked there |
+
+### Provider outages
+
+Without a circuit breaker, every request waits for a hanging provider before falling back. `scripts/outage_demo.py` measures this with fake providers: Gemini hangs, Groq works, and 20 requests are sent one after another. The timeout is shortened to 2 seconds (the default is 20).
+
+| Circuit breaker | Answered | Waited for the timeout | Average wait |
+|---|---|---|---|
+| off | 20 of 20 | 20 | 2117 ms |
+| **on** | 20 of 20 | **5** | **607 ms** |
+
+- Only timeouts, "unavailable" errors and invalid replies count as failures. A used-up quota or a bad request doesn't mean the provider is down.
+- Timeouts are not retried, because the user has already waited.
+- `/health` shows each provider as `ok`, `skipped` or `testing`.
+- Change the limits with `BREAKER_FAILURES` and `BREAKER_SKIP_SECONDS`.
 
 ## Code map
 
@@ -167,7 +183,7 @@ How to read this:
 | `app/services/` | `chat_service.py` is the main flow; `analytics_service.py` builds reports |
 | `app/cache/` | Keys, exact cache, semantic cache, safety checks |
 | `app/embeddings/` | Text to numbers |
-| `app/llm/` | Provider adapters, routing, mock provider |
+| `app/llm/` | Provider adapters, routing, circuit breaker, mock provider |
 | `app/database/` | Tables and connection |
 
 ## Tests
@@ -180,6 +196,7 @@ Set `TEST_DATABASE_URL` and `TEST_REDIS_URL` to run the same tests on PostgreSQL
 
 ## Known limits
 
+- The circuit breaker counts failures in a row, so a provider that fails only some of the time may never be skipped. Each gateway process also keeps its own count.
 - Two identical requests arriving together may both call the provider (a cache stampede).
 - The fixed-window rate limiter allows a burst across a minute boundary.
 - The embedding model is built for English.

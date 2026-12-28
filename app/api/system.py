@@ -37,4 +37,5 @@ async def health(request: Request):
     semantic = state.semantic.embedder.status if state.semantic else "off"
     degraded = "unavailable" in (redis, semantic)
     return {"status": "degraded" if degraded else "ok", "mode": state.settings.mode,
-            "redis": redis, "semantic_cache": semantic}
+            "redis": redis, "semantic_cache": semantic,
+            "providers": {name: breaker.status for name, breaker in state.chat.breakers.items()}}
