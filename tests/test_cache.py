@@ -93,17 +93,51 @@ class SemanticCacheTest(GatewayCase):
             self.assertEqual(self.chat("bread?", cache_mode="semantic").status_code, 504)
         self.assertFalse(self.ask("bread?")["cache_hit"])
 
-    def test_fallback_answers_are_not_saved(self):
-        real = chat_service.complete
+    def openai_down(self):
+        """OpenAI fails and Gemini works. Returns the mock, and self.calls records who was asked."""
+        real, self.calls = chat_service.complete, []
 
-        async def fail_first(client, config, model, *rest):
+        async def reply(client, config, model, *rest):
+            self.calls.append(model.provider)
             if model.provider == "openai":
-                raise chat_service.ProviderError("provider_unavailable", retryable=True)
+                raise chat_service.ProviderError("provider_timeout", retryable=True)
             return await real(client, config, model, *rest)
+        return patch.object(chat_service, "complete", side_effect=reply)
 
-        with patch.object(chat_service, "complete", side_effect=fail_first):
-            self.assertTrue(self.ask(QUESTION)["fallback"])
-        self.assertFalse(self.ask(QUESTION)["cache_hit"])
+    def test_fallback_answers_are_reused_during_an_outage(self):
+        with self.openai_down():
+            first = self.ask(QUESTION)
+            self.assertEqual((first["fallback"], first["cache_hit"]), (True, False))
+            self.assertEqual(self.embedder.calls, 1, "one embedding must serve both models")
+            for prompt, cache_type in ((QUESTION, "exact"), (REWORDED, "semantic")):
+                again = self.ask(prompt)
+                self.assertEqual((again["cache_type"], again["fallback"], again["model"], again["provider"]),
+                                 (cache_type, True, "gemini/default", "gemini"))
+                self.assertEqual(again["choices"], first["choices"])
+                self.assertEqual([attempt["status"] for attempt in again["attempts"]], ["provider_timeout"])
+            self.assertEqual(self.calls.count("gemini"), 1)
+
+    def test_fallback_answer_belongs_to_the_model_that_wrote_it(self):
+        with self.openai_down():
+            self.ask(QUESTION)
+        self.assertEqual(self.ask(QUESTION, model="gemini/default")["cache_type"], "exact")
+        recovered = self.ask(QUESTION)
+        self.assertEqual((recovered["model"], recovered["cache_hit"]), ("openai/default", False))
+
+    def test_selected_models_saved_answer_needs_no_provider(self):
+        self.ask(QUESTION)
+        with self.openai_down():
+            saved = self.ask(QUESTION)
+        self.assertEqual((saved["model"], saved["cache_type"], self.calls), ("openai/default", "exact", []))
+
+    def test_fallback_reuse_respects_clients_and_the_fallback_option(self):
+        other = self.create_key()["api_key"]
+        with self.openai_down():
+            self.ask(QUESTION)
+            self.assertFalse(self.ask(QUESTION, key=other)["cache_hit"])
+            refused = self.chat(QUESTION, cache_mode="semantic", allow_fallback=False)
+            self.assertEqual(refused.status_code, 504)
+            self.assertFalse(self.ask(QUESTION, cache_mode="off")["cache_hit"])
 
     def test_clear_removes_only_your_own_answers(self):
         other = self.create_key()["api_key"]

@@ -7,8 +7,8 @@ const money = new Intl.NumberFormat(undefined, {
 });
 const displayMoney = (value) => value == null ? "—" : money.format(Number(value));
 const humanize = (value) => value.replaceAll("_", " ");
-const cacheLabel = ({ cache_type: type, similarity_score: score }) =>
-  type === "semantic" ? `Semantic hit (${score.toFixed(2)})` : "Exact hit";
+const cacheLabel = ({ cache_type: type, similarity_score: score, fallback }) =>
+  (type === "semantic" ? `Semantic hit (${score.toFixed(2)})` : "Exact hit") + (fallback ? " · Fallback" : "");
 let gatewayKey = "";
 let adminToken = "";
 let demoKey = null;

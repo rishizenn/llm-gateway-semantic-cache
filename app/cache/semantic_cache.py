@@ -38,11 +38,11 @@ class SemanticCache:
     def accepts(self, prompt: str) -> bool:
         return self.embedder.status == "ready" and len(prompt) <= MAX_PROMPT_LENGTH
 
-    def lookup(self, client_id: str, config: str, prompt: str) -> Lookup:
+    def lookup(self, client_id: str, config: str, prompt: str, embedding: list[float] | None = None) -> Lookup:
         """Any failure here is treated as a miss: the provider can still answer."""
-        embedding = None
         try:
-            embedding = self.embedder.embed(prompt)
+            if embedding is None:
+                embedding = self.embedder.embed(prompt)
             for saved_prompt, response, score in self.nearest(client_id, config, embedding):
                 if score < self.threshold:
                     break  # Results are sorted, so the rest are worse.
