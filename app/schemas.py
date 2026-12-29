@@ -20,6 +20,7 @@ class CompletionRequest(BaseModel):
     # None means "use the provider's own default"; some models reject this setting.
     temperature: float | None = Field(default=None, ge=0, le=2)
     allow_fallback: bool = True
+    stream: bool = False
     cache_mode: Literal["off", "exact", "semantic"] = "off"
     simulate: Literal["timeout", "rate_limit", "unavailable", "bad_request", "outage"] | None = None
 
@@ -86,7 +87,7 @@ class Completion(BaseModel):
     latency_ms: int
     fallback: bool
     cache_hit: bool
-    cache_type: Literal["exact", "semantic"] | None
+    cache_type: Literal["exact", "semantic", "shared"] | None
     similarity_score: float | None
     attempts: list[Attempt]
 
@@ -100,6 +101,6 @@ class CompletionError(BaseModel):
     latency_ms: int
     fallback: bool
     cache_hit: bool
-    cache_type: Literal["exact", "semantic"] | None
+    cache_type: Literal["exact", "semantic", "shared"] | None
     similarity_score: float | None
     attempts: list[Attempt]

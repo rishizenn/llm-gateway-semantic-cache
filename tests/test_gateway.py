@@ -60,6 +60,16 @@ class GatewayTest(GatewayCase):
         self.assertEqual(self.chat(model="unconfigured").status_code, 404)
         self.assertEqual(self.chat(messages=[{"role": "assistant", "content": "Invalid"}]).status_code, 422)
 
+    def test_malformed_requests_are_rejected(self):
+        messages = '"messages":[{"role":"user","content":"Hi"}]'
+        for body in ("", "{", "[]", '{"model":"openai/default"}', '{"model":"openai/default","temperature":NaN,%s}' % messages,
+                     '{"model":"openai/default","max_tokens":0,%s}' % messages, '{"model":"openai/default","extra":1,%s}' % messages,
+                     '{"model":"openai/default","messages":[{"role":"user","content":"\\ud83d"}]}', "[" * 100_000):
+            with self.subTest(body[:60]):
+                response = self.client.post("/v1/chat/completions", content=body, headers={
+                    **bearer(self.key["api_key"]), "Content-Type": "application/json"})
+                self.assertIn(response.status_code, (400, 422))
+
     def test_cache_counts_only_fresh_provider_usage(self):
         original = self.chat(cache_mode="exact").json()
         replay = self.chat(cache_mode="exact").json()

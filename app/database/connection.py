@@ -1,7 +1,7 @@
 """Opens the database and creates the tables."""
 import logging
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import StaticPool
 
@@ -16,7 +16,19 @@ def database(url: str):
     if url in {"sqlite://", "sqlite:///:memory:"}:
         options["connect_args"] = {"check_same_thread": False}
         options["poolclass"] = StaticPool
-    return create_engine(url, **options)
+    engine = create_engine(url, **options)
+    if engine.dialect.name == "sqlite":
+        event.listen(engine, "connect", speed_up_sqlite)
+    return engine
+
+
+def speed_up_sqlite(connection, _):
+    """Write-ahead logging: the log row written for every request no longer blocks other requests.
+
+    The trade-off is that a power cut can lose the last few rows. It can't damage the file.
+    """
+    connection.execute("PRAGMA journal_mode=WAL")
+    connection.execute("PRAGMA synchronous=NORMAL")
 
 
 def ping(engine):

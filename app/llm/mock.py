@@ -1,6 +1,8 @@
 """A fake provider: free, offline, and able to fail on request."""
 import asyncio
 import math
+import re
+from collections.abc import AsyncIterator
 
 from ..config import Model
 from ..schemas import CompletionRequest, Usage
@@ -8,6 +10,7 @@ from .base import ProviderError, Result
 
 
 DELAYS = {"openai": 0.12, "gemini": 0.19, "groq": 0.08, "openrouter": 0.25}
+WORD_DELAY = 0.02
 FAILURES = {
     "timeout": "provider_timeout",
     "rate_limit": "provider_rate_limited",
@@ -35,3 +38,11 @@ async def complete(model: Model, request: CompletionRequest, primary: bool) -> R
               total_tokens=prompt_tokens + completion_tokens),
         "length" if len(words) > request.max_tokens else "stop",
     )
+
+
+async def stream(model: Model, request: CompletionRequest, primary: bool) -> AsyncIterator[str | Result]:
+    result = await complete(model, request, primary)
+    for word in re.findall(r"\S+\s*", result.text):
+        yield word
+        await asyncio.sleep(WORD_DELAY)
+    yield result

@@ -8,13 +8,32 @@ const money = new Intl.NumberFormat(undefined, {
 const displayMoney = (value) => value == null ? "—" : money.format(Number(value));
 const humanize = (value) => value.replaceAll("_", " ");
 const cacheLabel = ({ cache_type: type, similarity_score: score, fallback }) =>
-  (type === "semantic" ? `Semantic hit (${score.toFixed(2)})` : "Exact hit") + (fallback ? " · Fallback" : "");
+  (type === "semantic" ? `Semantic hit (${score.toFixed(2)})` : type === "shared" ? "Shared answer" : "Exact hit") + (fallback ? " · Fallback" : "");
 let gatewayKey = "";
 let adminToken = "";
 let demoKey = null;
 let requestRunning = false;
+let cacheChoice = "semantic";
+const cacheHelp = {
+  semantic: "Checks for an identical question first, then for one with the same meaning.",
+  exact: "Reuses answers only for identical questions. Choose this when a close match is not good enough.",
+  off: "Always asks the provider, and saves nothing.",
+};
 let connectVersion = 0;
 let usageVersion = 0;
+
+const errorMessages = {
+  answer_too_similar: "the model's answer came too close to existing text. Run it again or reword the question",
+  content_blocked: "the provider's safety rules blocked this",
+};
+
+function responseError(data, retryAfter = null) {
+  const code = data?.error || data?.detail || "Request failed";
+  const error = new Error(errorMessages[code] ?? humanize(code));
+  error.data = data;
+  error.retryAfter = retryAfter;
+  return error;
+}
 
 async function fetchJSON(path, { token, body, method = "GET" } = {}) {
   const headers = {};
@@ -25,12 +44,45 @@ async function fetchJSON(path, { token, body, method = "GET" } = {}) {
   });
   const data = response.status === 204 ? null : await response.json();
   if (!response.ok) {
-    const error = new Error(humanize(data?.error || data?.detail || `HTTP ${response.status}`));
-    error.data = data;
-    error.retryAfter = response.headers.get("Retry-After");
-    throw error;
+    throw responseError(data ?? { error: `HTTP ${response.status}` }, response.headers.get("Retry-After"));
   }
   return data;
+}
+
+// Calls onText with the answer so far, then returns the same shape as a normal response.
+async function streamChat(token, body, onText) {
+  const response = await fetch("/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ ...body, stream: true }),
+  });
+  if (!response.ok) throw responseError(await response.json(), response.headers.get("Retry-After"));
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  let text = "";
+  let last = null;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const events = buffer.split("\n\n");
+    buffer = events.pop();
+    for (const event of events) {
+      const data = event.slice("data: ".length);
+      if (data === "[DONE]") continue;
+      const chunk = JSON.parse(data);
+      if (chunk.error) {
+        const error = responseError(chunk);
+        error.partial = text;
+        throw error;
+      }
+      const words = chunk.choices[0].delta.content;
+      if (words) onText(text += words);
+      if (chunk.gateway) last = chunk;
+    }
+  }
+  if (!last) throw responseError({ error: "The connection closed early" });
+  return { ...last.gateway, id: last.id, model: last.model, usage: last.usage, choices: [{ message: { content: text } }] };
 }
 
 function status(element, message, error = false) {
@@ -57,7 +109,7 @@ function renderUsage(report) {
   byId("tokens-saved").textContent = `${number.format(cache.tokens_saved)} saved by cache`;
   byId("hit-ratio").textContent = cache.hit_ratio_percent == null ? "—" : `${cache.hit_ratio_percent}%`;
   byId("cache-hits").textContent =
-    `${number.format(cache.exact_hits)} exact, ${number.format(cache.semantic_hits)} semantic`;
+    `${number.format(cache.exact_hits)} exact, ${number.format(cache.semantic_hits)} semantic, ${number.format(cache.shared_hits)} shared`;
   byId("cost").textContent = displayMoney(report.estimated_cost_usd);
   byId("cost-saved").textContent = cache.estimated_cost_saved_usd != null
     ? `${displayMoney(cache.estimated_cost_saved_usd)} saved by cache`
@@ -102,10 +154,10 @@ function updateControls() {
   byId("send").disabled = !gatewayKey || requestRunning;
   const cacheAvailable = Boolean(gatewayKey && gatewayKey !== demoKey && !byId("simulate").value);
   byId("cache").disabled = !cacheAvailable;
-  if (!cacheAvailable) byId("cache").value = "off";
+  byId("cache").value = cacheAvailable ? cacheChoice : "off";
   byId("clear-cache").disabled = !gatewayKey || gatewayKey === demoKey;
   byId("cache-help").textContent = cacheAvailable
-    ? "Saved answers are reused only for this key."
+    ? `${cacheHelp[cacheChoice]} Saved answers are reused only for this key.`
     : byId("simulate").value ? "Caching is disabled during failure simulations." : "Caching requires a private gateway key.";
 }
 
@@ -118,6 +170,7 @@ async function connect(key) {
   }
   tableMessage("Loading activity…");
   byId("result").textContent = "Run a request to see the response and routing trace.";
+  byId("fallback-note").hidden = true;
   byId("details").hidden = true;
   status("response-status", "Ready");
   updateControls();
@@ -140,12 +193,23 @@ async function connect(key) {
   }
 }
 
-function renderCompletion(data, error) {
+function fallbackNote({ fallback, cache_hit: hit, requested_model: requested, model }, caching) {
+  if (!fallback) return "";
+  if (hit) return `${requested} couldn't answer, so a saved answer from ${model} was used.`;
+  return `${requested} couldn't answer, so ${model} did.` + (caching
+    ? ` Saved answers belong to the model that wrote them, so next time ${requested} is asked again if it is working.` : "");
+}
+
+function renderCompletion(data, error, caching = false) {
   const label = error ? error.message : data.cache_hit ? cacheLabel(data) : data.fallback ? "Fallback used" : "Completed";
   status("response-status", label, Boolean(error));
   byId("result").textContent = error
-    ? error.retryAfter ? `Try again in ${error.retryAfter} seconds.` : error.message
+    ? error.retryAfter ? `Try again in ${error.retryAfter} seconds.`
+      : error.partial ? `${error.partial}\n\n[Stopped early: ${error.message}]` : error.message
     : data.choices[0].message.content || "The provider returned an empty response.";
+  const note = data && !error ? fallbackNote(data, caching) : "";
+  byId("fallback-note").textContent = note;
+  byId("fallback-note").hidden = !note;
   byId("details").hidden = !data?.id;
   if (!data?.id) return;
   const entries = [
@@ -211,6 +275,10 @@ byId("connect").addEventListener("submit", (event) => {
 byId("period").addEventListener("change", refreshUsage);
 byId("refresh").addEventListener("click", refreshUsage);
 byId("simulate").addEventListener("change", updateControls);
+byId("cache").addEventListener("change", () => {
+  cacheChoice = byId("cache").value;
+  updateControls();
+});
 
 byId("playground-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -220,19 +288,22 @@ byId("playground-form").addEventListener("submit", async (event) => {
   updateControls();
   status("response-status", "Running…");
   byId("result").textContent = "";
+  byId("fallback-note").hidden = true;
   byId("details").hidden = true;
   try {
-    const data = await fetchJSON("/v1/chat/completions", {
-      token: gatewayKey, method: "POST",
-      body: {
-        model: byId("model").value,
-        messages: [{ role: "user", content: byId("message").value }],
-        allow_fallback: byId("fallback").checked,
-        cache_mode: byId("cache").value,
-        simulate: byId("simulate").value || null,
-      },
-    });
-    if (version === connectVersion) renderCompletion(data);
+    const body = {
+      model: byId("model").value,
+      messages: [{ role: "user", content: byId("message").value }],
+      allow_fallback: byId("fallback").checked,
+      cache_mode: byId("cache").value,
+      simulate: byId("simulate").value || null,
+    };
+    const data = byId("stream").checked
+      ? await streamChat(gatewayKey, body, (text) => {
+        if (version === connectVersion) byId("result").textContent = text;
+      })
+      : await fetchJSON("/v1/chat/completions", { token: gatewayKey, method: "POST", body });
+    if (version === connectVersion) renderCompletion(data, null, body.cache_mode !== "off");
   } catch (error) {
     if (version === connectVersion) renderCompletion(error.data, error);
   } finally {
