@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 
 from ..gateway.authentication import GatewayIdentity
 from ..schemas import Completion, CompletionError, CompletionRequest
+from ..services.streaming import EventStream
 
 
 router = APIRouter(prefix="/v1", tags=["chat"])
@@ -21,6 +22,7 @@ def models(request: Request, _: GatewayIdentity):
 @router.post(
     "/chat/completions",
     response_model=Completion,
+    description="With `stream: true`, the answer arrives as server-sent events in OpenAI's format.",
     responses={
         429: {"model": CompletionError, "description": "Gateway rate limit reached"},
         502: {"model": CompletionError, "description": "Provider configuration or response error"},
@@ -36,4 +38,6 @@ async def chat(body: CompletionRequest, request: Request, owner: GatewayIdentity
     if body.simulate and settings.mode != "mock":
         raise HTTPException(422, "simulation_requires_mock_mode")
     reply = await request.app.state.chat.handle(body, model, owner)
+    if reply.events:
+        return EventStream(reply.events, reply.close, reply.headers)
     return JSONResponse(reply.body, reply.status_code, reply.headers)

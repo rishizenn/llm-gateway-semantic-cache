@@ -9,17 +9,19 @@ from ..schemas import Usage
 class ProviderError(Exception):
     """retryable=True means another provider might succeed."""
 
-    def __init__(self, code: str, retryable: bool = False):
+    def __init__(self, code: str, retryable: bool = False, retry_after: int | None = None):
         super().__init__(code)
         self.code = code
         self.retryable = retryable
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True)
 class Result:
+    """A whole answer. When streaming, also one piece of it: finish_reason is None until the last one."""
     text: str
     usage: Usage | None
-    finish_reason: str
+    finish_reason: str | None
 
 
 def estimate(model: Model, usage: Usage | None) -> Decimal | None:

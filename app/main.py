@@ -3,13 +3,14 @@ import asyncio
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import MutableHeaders
 
 from .api import cache, chat, keys, system, usage
 from .cache.redis_cache import ExactCache, RedisLink
@@ -19,6 +20,25 @@ from .database.connection import database, prepare
 from .embeddings.embedder import Embedder
 from .gateway.rate_limiter import RateLimiter
 from .services.chat_service import ChatService
+
+
+class ResponseHeaders:
+    """Plain ASGI, because FastAPI's @middleware wraps streams and complicates client disconnects."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["X-Frame-Options"] = "DENY"
+                if scope["path"].startswith("/v1/") or scope["path"] == "/dashboard/config":
+                    headers["Cache-Control"] = "no-store"
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers if scope["type"] == "http" else send)
 
 
 def create_app(settings: Settings | None = None, embedder=None) -> FastAPI:
@@ -58,14 +78,7 @@ def create_app(settings: Settings | None = None, embedder=None) -> FastAPI:
     for module in (system, chat, cache, usage, keys):
         api.include_router(module.router)
 
-    @api.middleware("http")
-    async def response_headers(request: Request, call_next):
-        response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        if request.url.path.startswith("/v1/") or request.url.path == "/dashboard/config":
-            response.headers["Cache-Control"] = "no-store"
-        return response
+    api.add_middleware(ResponseHeaders)
 
     @api.exception_handler(RequestValidationError)
     async def validation_error(_, exc):

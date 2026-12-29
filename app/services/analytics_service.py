@@ -11,6 +11,7 @@ from ..database.models import APIKey, RequestLog
 SUCCESS = RequestLog.status == "success"
 EXACT = RequestLog.cache_type == "exact"
 SEMANTIC = RequestLog.cache_type == "semantic"
+SHARED = RequestLog.cache_type == "shared"  # Waited for an identical request that was already running.
 
 
 def timestamp(value: datetime | None) -> str | None:
@@ -42,17 +43,18 @@ def cache_stats(engine, filters: list) -> dict:
     """Hit ratio counts only requests that asked for caching and succeeded."""
     eligible = SUCCESS & (RequestLog.cache_mode != "off")
     with Session(engine) as session:
-        total, exact, semantic, tokens, cost = session.execute(
+        total, exact, semantic, shared, tokens, cost = session.execute(
             select(
                 func.count().filter(eligible), func.count().filter(EXACT), func.count().filter(SEMANTIC),
-                func.sum(RequestLog.tokens_saved), func.sum(RequestLog.cost_saved_usd),
+                func.count().filter(SHARED), func.sum(RequestLog.tokens_saved), func.sum(RequestLog.cost_saved_usd),
             ).select_from(RequestLog).where(*filters)
         ).one()
-    hits = exact + semantic
+    hits = exact + semantic + shared
     return {
         "eligible_requests": total,
         "exact_hits": exact,
         "semantic_hits": semantic,
+        "shared_hits": shared,
         "misses": total - hits,
         "hit_ratio_percent": round(100 * hits / total, 1) if total else None,
         "tokens_saved": tokens or 0,

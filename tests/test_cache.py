@@ -124,6 +124,13 @@ class SemanticCacheTest(GatewayCase):
         recovered = self.ask(QUESTION)
         self.assertEqual((recovered["model"], recovered["cache_hit"]), ("openai/default", False))
 
+    def test_repeat_after_fallback_and_recovery(self):
+        with self.openai_down():
+            self.assertEqual(self.ask(QUESTION)["model"], "gemini/default")
+        recovered, repeat = self.ask(QUESTION), self.ask(QUESTION)
+        self.assertEqual((recovered["model"], recovered["cache_type"]), ("openai/default", None))
+        self.assertEqual((repeat["model"], repeat["cache_type"]), ("openai/default", "exact"))
+
     def test_selected_models_saved_answer_needs_no_provider(self):
         self.ask(QUESTION)
         with self.openai_down():
@@ -138,6 +145,11 @@ class SemanticCacheTest(GatewayCase):
             refused = self.chat(QUESTION, cache_mode="semantic", allow_fallback=False)
             self.assertEqual(refused.status_code, 504)
             self.assertFalse(self.ask(QUESTION, cache_mode="off")["cache_hit"])
+
+    def test_unusual_text_is_answered(self):
+        for prompt in ("null \x00 byte", "👩‍👩‍👧 猫", "a\u2028b", "x" * 8000):
+            with self.subTest(prompt[:10]):
+                self.ask(prompt)
 
     def test_clear_removes_only_your_own_answers(self):
         other = self.create_key()["api_key"]

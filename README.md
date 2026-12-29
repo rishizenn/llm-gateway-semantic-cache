@@ -49,7 +49,7 @@ Wait until http://127.0.0.1:8000/health shows `"semantic_cache":"ready"`. The da
 ## See semantic caching work
 
 1. Open **Manage gateway keys**, paste `GATEWAY_ADMIN_TOKEN` from `.env`, create a key and click **Use in playground**.
-2. Set **Cache mode** to **Semantic**.
+2. Leave **Cache mode** on **Smart cache**, which is `semantic` in the API.
 3. Ask `What is a linked list?`: a miss, answered by the provider.
 4. Ask it again: an **exact hit**.
 5. Ask `Explain what a linked list is`: a **semantic hit** with a score.
@@ -92,7 +92,22 @@ Send `Authorization: Bearer <gateway-key>`, or the admin token for `/v1/keys`.
 }
 ```
 
-`cache_mode` is `off` (default), `exact` or `semantic`. Leave it `off` for anything that changes quickly, such as news or prices. Optional: `temperature`, `max_tokens`, `allow_fallback`. Responses include `cache_hit`, `cache_type` and `similarity_score`.
+| `cache_mode` | In the dashboard | Reuses answers for |
+|---|---|---|
+| `semantic` | Smart cache (selected by default) | Identical questions first, then questions with the same meaning |
+| `exact` | Exact only | Identical questions only. Use it when a close match is not good enough |
+| `off` (API default) | Off | Nothing. Use it for anything that changes quickly, such as news or prices |
+
+Optional: `temperature`, `max_tokens`, `allow_fallback`, `stream`. Responses include `cache_hit`, `cache_type` and `similarity_score`.
+
+### Streaming
+
+With `"stream": true`, words arrive as the provider writes them, as server-sent events in OpenAI's chunk format ending in `[DONE]`. The last chunk adds a `gateway` object with the cache, fallback and timing details.
+
+- **Before the first words**, a failing provider is retried or replaced, and the client never notices.
+- **After the first words**, switching would mix two different answers. The stream ends with an `error` event instead, and without `[DONE]`.
+- If the client disconnects, the provider request is closed.
+- Only complete answers are saved. Streams and normal requests share the same cache, and a cache hit can be streamed too.
 
 ## When is an answer reused?
 
@@ -149,7 +164,29 @@ How to read this:
 .\.venv\Scripts\python.exe -m scripts.benchmark                          # mock, free
 .\.venv\Scripts\python.exe -m scripts.benchmark --live groq/default      # uses your quota
 .\.venv\Scripts\python.exe -m scripts.outage_demo                        # provider outage, free
+.\.venv\Scripts\python.exe -m scripts.load_test                          # traffic and identical questions, free
 ```
+
+## Load test
+
+`scripts/load_test.py` runs the gateway in its own process on SQLite and calls it over HTTP, from the same home PC. The provider is fake and always takes 200 ms, so "added" is the gateway's own time, including any waiting in line. Requests are sent on schedule for 10 seconds, even when replies are slow. Caching is off.
+
+| Requests per second | Failed | Added p50 | Added p95 |
+|---|---|---|---|
+| 25 | 0 of 250 | 16 ms | 43 ms |
+| 50 | 0 of 500 | 23 ms | 54 ms |
+| 100 | 0 of 1000 | 19 ms | 89 ms |
+
+**What it found:** the first run could not keep up with 100 requests per second (added p95: 5934 ms). Turning off the log write made the delay disappear, so the cause was SQLite blocking on one log row per request. Switching SQLite to write-ahead logging fixed it (`app/database/connection.py`).
+
+**Identical questions:** 50 copies of a new question sent at the same moment, with exact caching on.
+
+| Single-flight | Answered | AI calls |
+|---|---|---|
+| off | 50 of 50 | 21 |
+| **on** | 50 of 50 | **1** |
+
+The first request calls the provider, and the others wait and share its answer (`cache_type: "shared"`). Only requests with the same client and settings share, and only when caching is on. Streams don't share.
 
 ## If something fails
 
@@ -161,6 +198,8 @@ How to read this:
 | Provider has a brief error | One retry on the same provider, then another provider is tried: up to 3 providers within about 40 seconds |
 | Provider stays down | After 5 failed tries in a row it is skipped for 10 seconds, then one test request checks if it is back |
 | Database down | 503, because client keys are checked there |
+| Gemini stops because its answer is too close to existing text | Another provider is tried, unless words were already streamed. Safety blocks never fall back |
+| Provider fails partway through a stream | The stream ends with an `error` event, and the partial answer is not saved |
 
 ### Provider outages
 
@@ -182,7 +221,7 @@ Without a circuit breaker, every request waits for a hanging provider before fal
 |---|---|
 | `app/api/` | HTTP routes: read the request, call a service |
 | `app/gateway/` | Authentication and rate limiting |
-| `app/services/` | `chat_service.py` is the main flow; `analytics_service.py` builds reports |
+| `app/services/` | `chat_service.py` is the main flow; `streaming.py` sends answers word by word; `single_flight.py` joins identical requests; `analytics_service.py` builds reports |
 | `app/cache/` | Keys, exact cache, semantic cache, safety checks |
 | `app/embeddings/` | Text to numbers |
 | `app/llm/` | Provider adapters, routing, circuit breaker, mock provider |
@@ -199,7 +238,9 @@ Set `TEST_DATABASE_URL` and `TEST_REDIS_URL` to run the same tests on PostgreSQL
 ## Known limits
 
 - The circuit breaker counts failures in a row, so a provider that fails only some of the time may never be skipped. Each gateway process also keeps its own count.
-- Two identical requests arriving together may both call the provider (a cache stampede).
+- Single-flight works inside one gateway process. Several gateway processes could each make one call.
+- Streams don't use single-flight, so identical streams arriving together each call the provider.
+- The load test uses one PC, SQLite and a fake provider. It does not show what a production setup could handle.
 - The fixed-window rate limiter allows a burst across a minute boundary.
 - The embedding model is built for English.
 - Tables are created at startup; there are no schema migrations.

@@ -82,12 +82,13 @@
           <textarea id="message" maxlength="8000" rows="4" required>Explain in one sentence why model fallback is useful.</textarea>
           <div class="options">
             <label><input type="checkbox" id="fallback" checked> Allow fallback</label>
+            <label><input type="checkbox" id="stream" checked> Stream the answer</label>
           </div>
           <label for="cache">Cache mode</label>
           <select id="cache" disabled>
-            <option value="off">Off: always call the provider</option>
-            <option value="exact">Exact: reuse for identical requests</option>
-            <option value="semantic">Semantic: also reuse for the same meaning</option>
+            <option value="semantic">Smart cache (recommended)</option>
+            <option value="exact">Exact only (strict)</option>
+            <option value="off" selected>Off</option>
           </select>
           <p class="muted small" id="cache-help">Caching requires a private gateway key.</p>
           <div class="input-row">
@@ -101,6 +102,7 @@
         <div class="panel-heading"><h2 id="response-title">Response</h2><span id="response-status" class="pill" role="status">Ready</span></div>
         <div class="panel-body output">
           <p id="result" class="muted">Run a request to see the response and routing trace.</p>
+          <p id="fallback-note" class="muted small" hidden></p>
           <div id="details" hidden>
             <dl class="request-meta" id="metadata"></dl>
             <h3>Provider attempts</h3>
